@@ -1,0 +1,1336 @@
+name: Build Typical Gboard X
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Create project files
+        run: |
+          mkdir -p app/src/main/res/values app/src/main/res/xml app/src/main/res/drawable app/src/main/java/com/mops/gboardx app/src/main/assets
+          cat > settings.gradle <<'MOPS_EOF_0'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "TypicalGboardX"
+          include ':app'
+          MOPS_EOF_0
+          cat > build.gradle <<'MOPS_EOF_1'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          MOPS_EOF_1
+          cat > gradle.properties <<'MOPS_EOF_2'
+          org.gradle.jvmargs=-Xmx2048m
+          android.nonTransitiveRClass=true
+          MOPS_EOF_2
+          cat > app/build.gradle <<'MOPS_EOF_3'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.mops.gboardx'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId 'com.mops.gboardx'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+
+              buildTypes {
+                  release { minifyEnabled false }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          MOPS_EOF_3
+          cat > app/src/main/AndroidManifest.xml <<'MOPS_EOF_4'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <application
+                  android:label="@string/app_name"
+                  android:icon="@android:drawable/ic_menu_edit"
+                  android:hardwareAccelerated="true"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+                  <activity
+                      android:name=".SetupActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <activity
+                      android:name=".LanguageActivity"
+                      android:exported="false"
+                      android:label="Языки" />
+
+                  <activity
+                      android:name=".GlyphEditorActivity"
+                      android:exported="false"
+                      android:label="Редактор глифа" />
+
+                  <service
+                      android:name=".TypicalGboardService"
+                      android:exported="true"
+                      android:label="@string/app_name"
+                      android:permission="android.permission.BIND_INPUT_METHOD">
+                      <intent-filter>
+                          <action android:name="android.view.InputMethod" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.view.im"
+                          android:resource="@xml/method" />
+                  </service>
+              </application>
+          </manifest>
+          MOPS_EOF_4
+          cat > app/src/main/res/xml/method.xml <<'MOPS_EOF_5'
+          <?xml version="1.0" encoding="utf-8"?>
+          <input-method xmlns:android="http://schemas.android.com/apk/res/android"
+              android:settingsActivity="com.mops.gboardx.SetupActivity"
+              android:supportsSwitchingToNextInputMethod="true">
+              <subtype
+                  android:label="@string/subtype_ru"
+                  android:imeSubtypeLocale="ru_RU"
+                  android:imeSubtypeMode="keyboard" />
+              <subtype
+                  android:label="@string/subtype_en"
+                  android:imeSubtypeLocale="en_US"
+                  android:imeSubtypeMode="keyboard" />
+          </input-method>
+          MOPS_EOF_5
+          cat > app/src/main/res/values/strings.xml <<'MOPS_EOF_6'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">Typical Gboard X</string>
+              <string name="subtype_ru">Русский</string>
+              <string name="subtype_en">English</string>
+          </resources>
+          MOPS_EOF_6
+          cat > app/src/main/res/drawable/key_bg.xml <<'MOPS_EOF_7'
+          <?xml version="1.0" encoding="utf-8"?>
+          <selector xmlns:android="http://schemas.android.com/apk/res/android">
+              <item android:state_pressed="true">
+                  <shape android:shape="rectangle">
+                      <solid android:color="#c8c8ce" />
+                      <corners android:radius="8dp" />
+                  </shape>
+              </item>
+              <item>
+                  <shape android:shape="rectangle">
+                      <solid android:color="#ffffff" />
+                      <corners android:radius="8dp" />
+                  </shape>
+              </item>
+          </selector>
+          MOPS_EOF_7
+          cat > app/src/main/res/drawable/special_bg.xml <<'MOPS_EOF_8'
+          <?xml version="1.0" encoding="utf-8"?>
+          <selector xmlns:android="http://schemas.android.com/apk/res/android">
+              <item android:state_pressed="true">
+                  <shape android:shape="rectangle">
+                      <solid android:color="#a0a0a8" />
+                      <corners android:radius="8dp" />
+                  </shape>
+              </item>
+              <item>
+                  <shape android:shape="rectangle">
+                      <solid android:color="#d8d8de" />
+                      <corners android:radius="8dp" />
+                  </shape>
+              </item>
+          </selector>
+          MOPS_EOF_8
+          cat > app/src/main/java/com/mops/gboardx/LangStore.java <<'MOPS_EOF_9'
+          package com.mops.gboardx;
+
+          import android.content.Context;
+          import android.content.SharedPreferences;
+
+          import org.json.JSONArray;
+          import org.json.JSONException;
+          import org.json.JSONObject;
+
+          import java.util.ArrayList;
+          import java.util.HashMap;
+          import java.util.List;
+          import java.util.Map;
+
+          public class LangStore {
+              public static final String[] RU_ROW1 = {"й","ц","у","к","е","н","г","ш","щ","з","х","ъ"};
+              public static final String[] RU_ROW2 = {"ф","ы","в","а","п","р","о","л","д","ж","э"};
+              public static final String[] RU_ROW3 = {"я","ч","с","м","и","т","ь","б","ю","ё"};
+              public static final String[] EN_ROW1 = {"q","w","e","r","t","y","u","i","o","p"};
+              public static final String[] EN_ROW2 = {"a","s","d","f","g","h","j","k","l"};
+              public static final String[] EN_ROW3 = {"z","x","c","v","b","n","m"};
+
+              public static class Lang {
+                  public String id;
+                  public String name;
+                  public String emoji;
+                  public String base; // "ru" или "en"
+                  public Map<String, String> glyphs = new HashMap<>(); // буква -> SVG path
+
+                  public Lang(String id, String name, String emoji, String base) {
+                      this.id = id; this.name = name; this.emoji = emoji; this.base = base;
+                  }
+                  public String[] row1() { return "ru".equals(base) ? RU_ROW1 : EN_ROW1; }
+                  public String[] row2() { return "ru".equals(base) ? RU_ROW2 : EN_ROW2; }
+                  public String[] row3() { return "ru".equals(base) ? RU_ROW3 : EN_ROW3; }
+                  public int total() { return row1().length + row2().length + row3().length; }
+                  public int done() { return glyphs.size(); }
+              }
+
+              private static final String PREFS = "gbx_langs";
+              private static final String KEY = "langs_json";
+
+              public static List<Lang> load(Context c) {
+                  List<Lang> out = new ArrayList<>();
+                  try {
+                      String s = prefs(c).getString(KEY, null);
+                      if (s != null) {
+                          JSONArray arr = new JSONArray(s);
+                          for (int i = 0; i < arr.length(); i++) {
+                              JSONObject o = arr.getJSONObject(i);
+                              Lang l = new Lang(o.getString("id"), o.getString("name"), o.optString("emoji","🌐"), o.optString("base","ru"));
+                              JSONObject g = o.optJSONObject("glyphs");
+                              if (g != null) {
+                                  for (java.util.Iterator<String> it = g.keys(); it.hasNext(); ) {
+                                      String k = it.next();
+                                      l.glyphs.put(k, g.getString(k));
+                                  }
+                              }
+                              out.add(l);
+                          }
+                      }
+                  } catch (JSONException ignored) {}
+                  return out;
+              }
+
+              public static void save(Context c, List<Lang> langs) {
+                  try {
+                      JSONArray arr = new JSONArray();
+                      for (Lang l : langs) {
+                          JSONObject o = new JSONObject();
+                          o.put("id", l.id);
+                          o.put("name", l.name);
+                          o.put("emoji", l.emoji);
+                          o.put("base", l.base);
+                          JSONObject g = new JSONObject();
+                          for (Map.Entry<String, String> e : l.glyphs.entrySet()) g.put(e.getKey(), e.getValue());
+                          o.put("glyphs", g);
+                          arr.put(o);
+                      }
+                      prefs(c).edit().putString(KEY, arr.toString()).apply();
+                  } catch (JSONException ignored) {}
+              }
+
+              private static SharedPreferences prefs(Context c) {
+                  return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+              }
+          }
+          MOPS_EOF_9
+          cat > app/src/main/java/com/mops/gboardx/SetupActivity.java <<'MOPS_EOF_A'
+          package com.mops.gboardx;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.view.inputmethod.InputMethodManager;
+          import android.widget.Button;
+          import android.widget.EditText;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+
+          import java.util.List;
+
+          public class SetupActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  buildUi();
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  buildUi();
+              }
+
+              private void buildUi() {
+                  ScrollView scroll = new ScrollView(this);
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setPadding(48, 56, 48, 48);
+                  root.setBackgroundColor(0xFF0F1218);
+                  scroll.addView(root);
+
+                  TextView title = new TextView(this);
+                  title.setText("Typical Gboard X");
+                  title.setTextSize(30);
+                  title.setTextColor(0xFFFFFFFF);
+                  title.setGravity(Gravity.CENTER);
+                  root.addView(title);
+
+                  TextView sub = new TextView(this);
+                  sub.setText("Клавиатура + конструктор языков");
+                  sub.setTextSize(15);
+                  sub.setTextColor(0xFF9AA3B2);
+                  sub.setGravity(Gravity.CENTER);
+                  sub.setPadding(0, 8, 0, 32);
+                  root.addView(sub);
+
+                  List<LangStore.Lang> langs = LangStore.load(this);
+
+                  TextView stat = new TextView(this);
+                  stat.setText("🌐 Языков: " + langs.size() + " · глифов: " + totalGlyphs(langs));
+                  stat.setTextColor(0xFFB0B8C4);
+                  stat.setTextSize(14);
+                  stat.setPadding(0, 0, 0, 20);
+                  root.addView(stat);
+
+                  root.addView(btn("🌐 Управление языками", v -> startActivity(new Intent(this, LanguageActivity.class))));
+
+                  TextView sect = new TextView(this);
+                  sect.setText("\nПодключение клавиатуры");
+                  sect.setTextColor(0xFF9AA3B2);
+                  sect.setTextSize(14);
+                  sect.setPadding(0, 24, 0, 12);
+                  root.addView(sect);
+
+                  root.addView(btn("⚙️ Включить клавиатуру", v -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))));
+                  root.addView(btn("⌨️ Выбрать клавиатуру", v -> {
+                      InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                      imm.showInputMethodPicker();
+                  }));
+
+                  TextView test = new TextView(this);
+                  test.setText("\nПроверка:");
+                  test.setTextColor(0xFF9AA3B2);
+                  test.setTextSize(14);
+                  root.addView(test);
+
+                  EditText et = new EditText(this);
+                  et.setHint("Нажми и печатай…");
+                  et.setHintTextColor(0xFF6B7280);
+                  et.setTextColor(0xFFFFFFFF);
+                  et.setMinLines(3);
+                  et.setGravity(Gravity.TOP);
+                  et.setBackgroundColor(0xFF1E222C);
+                  et.setPadding(24, 24, 24, 24);
+                  root.addView(et);
+
+                  setContentView(scroll);
+              }
+
+              private int totalGlyphs(List<LangStore.Lang> l) {
+                  int s = 0; for (LangStore.Lang x : l) s += x.glyphs.size(); return s;
+              }
+
+              private Button btn(String t, View.OnClickListener l) {
+                  Button b = new Button(this);
+                  b.setText(t);
+                  b.setAllCaps(false);
+                  b.setOnClickListener(l);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  lp.setMargins(0, 8, 0, 0);
+                  b.setLayoutParams(lp);
+                  return b;
+              }
+          }
+          MOPS_EOF_A
+          cat > app/src/main/java/com/mops/gboardx/LanguageActivity.java <<'MOPS_EOF_B'
+          package com.mops.gboardx;
+
+          import android.app.Activity;
+          import android.app.AlertDialog;
+          import android.content.Intent;
+          import android.os.Bundle;
+          import android.text.InputType;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.Button;
+          import android.widget.EditText;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          import java.util.ArrayList;
+          import java.util.List;
+          import java.util.UUID;
+
+          public class LanguageActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  buildUi();
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  buildUi();
+              }
+
+              private void buildUi() {
+                  ScrollView scroll = new ScrollView(this);
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setPadding(40, 56, 40, 40);
+                  root.setBackgroundColor(0xFF0F1218);
+                  scroll.addView(root);
+
+                  TextView title = new TextView(this);
+                  title.setText("🌐 Мои языки");
+                  title.setTextSize(26);
+                  title.setTextColor(0xFFFFFFFF);
+                  title.setGravity(Gravity.CENTER);
+                  root.addView(title);
+
+                  TextView hint = new TextView(this);
+                  hint.setText("Создай язык на базе RU/EN и рисуй свои буквы");
+                  hint.setTextColor(0xFF9AA3B2);
+                  hint.setTextSize(13);
+                  hint.setGravity(Gravity.CENTER);
+                  hint.setPadding(0, 6, 0, 20);
+                  root.addView(hint);
+
+                  List<LangStore.Lang> langs = LangStore.load(this);
+
+                  for (final LangStore.Lang l : langs) {
+                      LinearLayout card = new LinearLayout(this);
+                      card.setOrientation(LinearLayout.VERTICAL);
+                      card.setPadding(20, 16, 20, 16);
+                      card.setBackgroundColor(0xFF1E222C);
+                      LinearLayout.LayoutParams cpi = new LinearLayout.LayoutParams(
+                              LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                      cpi.setMargins(0, 0, 0, 12);
+                      card.setLayoutParams(cpi);
+
+                      TextView t = new TextView(this);
+                      t.setText(l.emoji + "  " + l.name + "  (" + l.base.toUpperCase() + ")");
+                      t.setTextSize(18);
+                      t.setTextColor(0xFFFFFFFF);
+                      card.addView(t);
+
+                      TextView p = new TextView(this);
+                      p.setText("Глифов: " + l.done() + " / " + l.total());
+                      p.setTextSize(13);
+                      p.setTextColor(0xFF9AA3B2);
+                      card.addView(p);
+
+                      LinearLayout row = new LinearLayout(this);
+                      row.setOrientation(LinearLayout.HORIZONTAL);
+                      row.setPadding(0, 10, 0, 0);
+
+                      Button edit = smallBtn("🎨 Рисовать буквы");
+                      edit.setOnClickListener(v -> {
+                          Intent it = new Intent(this, GlyphEditorActivity.class);
+                          it.putExtra("langId", l.id);
+                          startActivity(it);
+                      });
+                      row.addView(edit);
+
+                      Button ren = smallBtn("✏️");
+                      ren.setOnClickListener(v -> renameDialog(l));
+                      row.addView(ren);
+
+                      Button del = smallBtn("🗑");
+                      del.setOnClickListener(v -> {
+                          new AlertDialog.Builder(this)
+                              .setTitle("Удалить язык?")
+                              .setMessage(l.name)
+                              .setPositiveButton("Удалить", (d, w) -> {
+                                  List<LangStore.Lang> cur = LangStore.load(this);
+                                  cur.removeIf(x -> x.id.equals(l.id));
+                                  LangStore.save(this, cur);
+                                  buildUi();
+                              })
+                              .setNegativeButton("Отмена", null).show();
+                      });
+                      row.addView(del);
+
+                      card.addView(row);
+                      root.addView(card);
+                  }
+
+                  Button add = new Button(this);
+                  add.setText("➕ Создать язык");
+                  add.setAllCaps(false);
+                  add.setOnClickListener(v -> newLangDialog());
+                  LinearLayout.LayoutParams api = new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  api.setMargins(0, 16, 0, 0);
+                  root.addView(add, api);
+
+                  setContentView(scroll);
+              }
+
+              private Button smallBtn(String t) {
+                  Button b = new Button(this);
+                  b.setText(t);
+                  b.setTextSize(13);
+                  b.setAllCaps(false);
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                          LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+                  lp.setMargins(4, 0, 4, 0);
+                  b.setLayoutParams(lp);
+                  return b;
+              }
+
+              private void newLangDialog() {
+                  LinearLayout box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(32, 20, 32, 0);
+
+                  EditText name = new EditText(this);
+                  name.setHint("Название языка");
+                  box.addView(name);
+
+                  EditText emoji = new EditText(this);
+                  emoji.setHint("Эмодзи-флаг (1 символ)");
+                  emoji.setText("🌐");
+                  box.addView(emoji);
+
+                  TextView baseLabel = new TextView(this);
+                  baseLabel.setText("База:");
+                  baseLabel.setPadding(0, 12, 0, 6);
+                  box.addView(baseLabel);
+
+                  final String[] base = {"ru"};
+                  LinearLayout baseRow = new LinearLayout(this);
+                  baseRow.setOrientation(LinearLayout.HORIZONTAL);
+                  Button ru = new Button(this);
+                  ru.setText("Русский");
+                  ru.setAllCaps(false);
+                  ru.setOnClickListener(v -> { base[0] = "ru"; Toast.makeText(this, "База: RU", Toast.LENGTH_SHORT).show(); });
+                  Button en = new Button(this);
+                  en.setText("English");
+                  en.setAllCaps(false);
+                  en.setOnClickListener(v -> { base[0] = "en"; Toast.makeText(this, "База: EN", Toast.LENGTH_SHORT).show(); });
+                  baseRow.addView(ru);
+                  baseRow.addView(en);
+                  box.addView(baseRow);
+
+                  new AlertDialog.Builder(this)
+                      .setTitle("Новый язык")
+                      .setView(box)
+                      .setPositiveButton("Создать", (d, w) -> {
+                          String n = name.getText().toString().trim();
+                          if (n.isEmpty()) n = "Мой язык";
+                          String em = emoji.getText().toString().trim();
+                          if (em.isEmpty()) em = "🌐";
+                          List<LangStore.Lang> cur = LangStore.load(this);
+                          LangStore.Lang l = new LangStore.Lang(UUID.randomUUID().toString().substring(0, 8), n, em, base[0]);
+                          cur.add(l);
+                          LangStore.save(this, cur);
+                          buildUi();
+                      })
+                      .setNegativeButton("Отмена", null).show();
+              }
+
+              private void renameDialog(LangStore.Lang l) {
+                  EditText name = new EditText(this);
+                  name.setInputType(InputType.TYPE_CLASS_TEXT);
+                  name.setText(l.name);
+                  new AlertDialog.Builder(this)
+                      .setTitle("Переименовать")
+                      .setView(name)
+                      .setPositiveButton("OK", (d, w) -> {
+                          String n = name.getText().toString().trim();
+                          if (n.isEmpty()) return;
+                          List<LangStore.Lang> cur = LangStore.load(this);
+                          for (LangStore.Lang x : cur) if (x.id.equals(l.id)) x.name = n;
+                          LangStore.save(this, cur);
+                          buildUi();
+                      })
+                      .setNegativeButton("Отмена", null).show();
+              }
+          }
+          MOPS_EOF_B
+          cat > app/src/main/java/com/mops/gboardx/GlyphView.java <<'MOPS_EOF_C'
+          package com.mops.gboardx;
+
+          import android.content.Context;
+          import android.graphics.Canvas;
+          import android.graphics.Color;
+          import android.graphics.Paint;
+          import android.graphics.Path;
+          import android.view.MotionEvent;
+          import android.view.View;
+
+          public class GlyphView extends View {
+              public interface OnGlyphChange { void onChanged(String path); }
+
+              private Path path = new Path();
+              private Paint stroke;
+              private Paint gridPaint;
+              private OnGlyphChange listener;
+              private int w, h;
+
+              public GlyphView(Context c) {
+                  super(c);
+                  stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  stroke.setStyle(Paint.Style.STROKE);
+                  stroke.setStrokeWidth(10);
+                  stroke.setColor(0xFFFFFFFF);
+                  stroke.setStrokeCap(Paint.Cap.ROUND);
+                  stroke.setStrokeJoin(Paint.Join.ROUND);
+                  gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  gridPaint.setColor(0x22FFFFFF);
+                  gridPaint.setStrokeWidth(2);
+                  setBackgroundColor(0xFF12141A);
+              }
+
+              public void setListener(OnGlyphChange l) { this.listener = l; }
+              public void clear() { path.reset(); invalidate(); notifyChanged(); }
+
+              public void loadSvg(String d) {
+                  path.reset();
+                  if (d == null) { invalidate(); return; }
+                  SvgPath.apply(path, d, getWidth() == 0 ? 600 : getWidth(), getHeight() == 0 ? 600 : getHeight());
+                  invalidate();
+              }
+
+              @Override protected void onSizeChanged(int nw, int nh, int ow, int oh) {
+                  super.onSizeChanged(nw, nh, ow, oh);
+                  w = nw; h = nh;
+              }
+
+              @Override protected void onDraw(Canvas canvas) {
+                  super.onDraw(canvas);
+                  for (int i = 1; i < 6; i++) {
+                      canvas.drawLine(w * i / 6f, 0, w * i / 6f, h, gridPaint);
+                      canvas.drawLine(0, h * i / 6f, w, h * i / 6f, gridPaint);
+                  }
+                  canvas.drawPath(path, stroke);
+              }
+
+              @Override public boolean onTouchEvent(MotionEvent e) {
+                  float x = e.getX(), y = e.getY();
+                  switch (e.getActionMasked()) {
+                      case MotionEvent.ACTION_DOWN:
+                          path.moveTo(x, y);
+                          break;
+                      case MotionEvent.ACTION_MOVE:
+                          path.lineTo(x, y);
+                          break;
+                      case MotionEvent.ACTION_UP:
+                          path.lineTo(x, y);
+                          notifyChanged();
+                          break;
+                  }
+                  invalidate();
+                  return true;
+              }
+
+              private void notifyChanged() {
+                  if (listener != null) listener.onChanged(toSvg());
+              }
+
+              public String toSvg() {
+                  return SvgPath.extract(path, w, h);
+              }
+          }
+          MOPS_EOF_C
+          cat > app/src/main/java/com/mops/gboardx/SvgPath.java <<'MOPS_EOF_D'
+          package com.mops.gboardx;
+
+          import android.graphics.Path;
+          import android.graphics.RectF;
+
+          import java.util.ArrayList;
+          import java.util.List;
+
+          public class SvgPath {
+              public static String extract(Path p, int w, int h) {
+                  if (w == 0 || h == 0) return "";
+                  RectF r = new RectF();
+                  p.computeBounds(r, true);
+                  if (r.width() < 1 || r.height() < 1) return "";
+                  float scale = Math.min(w / r.width(), h / r.height()) * 0.85f;
+                  float dx = (w - r.width() * scale) / 2f - r.left * scale;
+                  float dy = (h - r.height() * scale) / 2f - r.top * scale;
+                  // Грубая аппроксимация: сэмплируем Path через PathMeasure
+                  StringBuilder sb = new StringBuilder();
+                  android.graphics.PathMeasure pm = new android.graphics.PathMeasure(p, false);
+                  float len = pm.getLength();
+                  if (len <= 0) return "";
+                  float[] pos = new float[2];
+                  float[] tan = new float[2];
+                  boolean first = true;
+                  int steps = Math.max(30, (int)(len / 6));
+                  for (int i = 0; i <= steps; i++) {
+                      pm.getPosTan(len * i / steps, pos, tan);
+                      float x = pos[0] * scale + dx;
+                      float y = pos[1] * scale + dy;
+                      sb.append(first ? "M" : "L").append(fmt(x)).append(",").append(fmt(y));
+                      first = false;
+                  }
+                  return sb.toString();
+              }
+
+              public static void apply(Path p, String d, int w, int h) {
+                  if (d == null || d.isEmpty() || w == 0 || h == 0) return;
+                  // Парсер M/L с масштабом
+                  List<float[]> pts = new ArrayList<>();
+                  int i = 0;
+                  while (i < d.length()) {
+                      char c = d.charAt(i);
+                      if (c == 'M' || c == 'L') {
+                          i++;
+                          int comma = d.indexOf(',', i);
+                          int next = i;
+                          while (next < d.length() && (Character.isDigit(d.charAt(next)) || d.charAt(next)=='.' || d.charAt(next)=='-')) next++;
+                          float x = Float.parseFloat(d.substring(i, next));
+                          i = next;
+                          if (i < d.length() && d.charAt(i)==',') i++;
+                          next = i;
+                          while (next < d.length() && (Character.isDigit(d.charAt(next)) || d.charAt(next)=='.' || d.charAt(next)=='-')) next++;
+                          float y = Float.parseFloat(d.substring(i, next));
+                          i = next;
+                          pts.add(new float[]{x, y});
+                      } else i++;
+                  }
+                  if (pts.isEmpty()) return;
+                  // Найти границы
+                  float minX=1e9f,minY=1e9f,maxX=-1e9f,maxY=-1e9f;
+                  for (float[] q : pts) { minX=Math.min(minX,q[0]); minY=Math.min(minY,q[1]); maxX=Math.max(maxX,q[0]); maxY=Math.max(maxY,q[1]); }
+                  float rw = maxX-minX, rh = maxY-minY;
+                  if (rw<1||rh<1) return;
+                  float s = Math.min(w/rw, h/rh) * 0.85f;
+                  float dx = (w - rw*s)/2f - minX*s;
+                  float dy = (h - rh*s)/2f - minY*s;
+                  boolean first = true;
+                  for (float[] q : pts) {
+                      float x = q[0]*s+dx, y = q[1]*s+dy;
+                      if (first) { p.moveTo(x,y); first=false; }
+                      else p.lineTo(x,y);
+                  }
+              }
+
+              private static String fmt(float v) { return String.format(java.util.Locale.US, "%.1f", v); }
+          }
+          MOPS_EOF_D
+          cat > app/src/main/java/com/mops/gboardx/GlyphEditorActivity.java <<'MOPS_EOF_E'
+          package com.mops.gboardx;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.Button;
+          import android.widget.FrameLayout;
+          import android.widget.HorizontalScrollView;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+
+          import java.util.List;
+
+          public class GlyphEditorActivity extends Activity {
+              private LangStore.Lang lang;
+              private String sel = null;
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  String id = getIntent().getStringExtra("langId");
+                  List<LangStore.Lang> ls = LangStore.load(this);
+                  for (LangStore.Lang l : ls) if (l.id.equals(id)) lang = l;
+                  if (lang == null) { finish(); return; }
+                  buildUi();
+              }
+
+              private void buildUi() {
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setBackgroundColor(0xFF0F1218);
+                  root.setPadding(24, 32, 24, 24);
+
+                  TextView t = new TextView(this);
+                  t.setText(lang.emoji + " " + lang.name);
+                  t.setTextColor(0xFFFFFFFF);
+                  t.setTextSize(22);
+                  t.setGravity(Gravity.CENTER);
+                  root.addView(t);
+
+                  TextView h = new TextView(this);
+                  h.setText("Выбери букву ниже → нарисуй свою в квадрате");
+                  h.setTextColor(0xFF9AA3B2);
+                  h.setTextSize(12);
+                  h.setGravity(Gravity.CENTER);
+                  h.setPadding(0, 4, 0, 12);
+                  root.addView(h);
+
+                  final GlyphView gv = new GlyphView(this);
+                  LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
+                  glp.setMargins(0, 0, 0, 12);
+                  root.addView(gv, glp);
+
+                  HorizontalScrollView hs = new HorizontalScrollView(this);
+                  hs.setHorizontalScrollBarEnabled(false);
+                  LinearLayout keys = new LinearLayout(this);
+                  keys.setOrientation(LinearLayout.HORIZONTAL);
+
+                  String[] all = concat(lang.row1(), lang.row2(), lang.row3());
+                  for (final String c : all) {
+                      Button b = new Button(this);
+                      b.setText(c);
+                      b.setTextSize(15);
+                      b.setAllCaps(false);
+                      LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(90, 90);
+                      bp.setMargins(4, 0, 4, 0);
+                      b.setLayoutParams(bp);
+                      if (c.equals(sel)) b.setBackgroundColor(0xFFFFB347);
+                      else if (lang.glyphs.containsKey(c)) b.setBackgroundColor(0xFF2F6F4F);
+                      b.setOnClickListener(v -> { sel = c; buildUi(); });
+                      keys.addView(b);
+                  }
+                  hs.addView(keys);
+                  root.addView(hs);
+
+                  if (sel != null) {
+                      if (lang.glyphs.containsKey(sel)) gv.loadSvg(lang.glyphs.get(sel));
+                      gv.setListener(path -> {
+                          if (path != null && !path.isEmpty()) {
+                              lang.glyphs.put(sel, path);
+                          }
+                      });
+                  }
+
+                  LinearLayout row = new LinearLayout(this);
+                  row.setOrientation(LinearLayout.HORIZONTAL);
+                  row.setPadding(0, 12, 0, 0);
+
+                  Button clear = new Button(this);
+                  clear.setText("🧽 Очистить");
+                  clear.setAllCaps(false);
+                  clear.setOnClickListener(v -> {
+                      gv.clear();
+                      if (sel != null) lang.glyphs.remove(sel);
+                      save();
+                      buildUi();
+                  });
+                  LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0,
+                          LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+                  rl.setMargins(0, 0, 8, 0);
+                  clear.setLayoutParams(rl);
+                  row.addView(clear);
+
+                  Button reset = new Button(this);
+                  reset.setText("↺ Сбросить букву");
+                  reset.setAllCaps(false);
+                  reset.setOnClickListener(v -> {
+                      if (sel != null) lang.glyphs.remove(sel);
+                      save(); buildUi();
+                  });
+                  LinearLayout.LayoutParams rl2 = new LinearLayout.LayoutParams(0,
+                          LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+                  reset.setLayoutParams(rl2);
+                  row.addView(reset);
+
+                  root.addView(row);
+
+                  Button saveBtn = new Button(this);
+                  saveBtn.setText("💾 Сохранить");
+                  saveBtn.setAllCaps(false);
+                  saveBtn.setOnClickListener(v -> { save(); finish(); });
+                  LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  sl.setMargins(0, 12, 0, 0);
+                  root.addView(saveBtn, sl);
+
+                  setContentView(root);
+              }
+
+              private void save() {
+                  List<LangStore.Lang> cur = LangStore.load(this);
+                  for (int i = 0; i < cur.size(); i++) {
+                      if (cur.get(i).id.equals(lang.id)) {
+                          cur.set(i, lang);
+                          break;
+                      }
+                  }
+                  LangStore.save(this, cur);
+              }
+
+              private String[] concat(String[] a, String[] b, String[] c) {
+                  String[] r = new String[a.length + b.length + c.length];
+                  int k = 0;
+                  for (String s : a) r[k++] = s;
+                  for (String s : b) r[k++] = s;
+                  for (String s : c) r[k++] = s;
+                  return r;
+              }
+          }
+          MOPS_EOF_E
+          cat > app/src/main/java/com/mops/gboardx/GlyphKeyView.java <<'MOPS_EOF_F'
+          package com.mops.gboardx;
+
+          import android.content.Context;
+          import android.graphics.Canvas;
+          import android.graphics.Paint;
+          import android.graphics.Path;
+          import android.view.View;
+
+          public class GlyphKeyView extends View {
+              private String svg;
+              private String label;
+              private Paint bgPaint, labelPaint, glyphPaint;
+              private Path glyphPath = new Path();
+              private int style = 0; // 0 = char, 1 = special
+
+              public GlyphKeyView(Context c) {
+                  super(c);
+                  bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  bgPaint.setColor(0xFFFFFFFF);
+                  labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  labelPaint.setColor(0xFF1A1A1A);
+                  labelPaint.setTextAlign(Paint.Align.CENTER);
+                  labelPaint.setFakeBoldText(true);
+                  glyphPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  glyphPaint.setStyle(Paint.Style.STROKE);
+                  glyphPaint.setStrokeWidth(6);
+                  glyphPaint.setColor(0xFF1A1A1A);
+                  glyphPaint.setStrokeCap(Paint.Cap.ROUND);
+                  glyphPaint.setStrokeJoin(Paint.Join.ROUND);
+              }
+
+              public void setData(String label, String svg, int style, int themeBg, int themeFg) {
+                  this.label = label; this.svg = svg; this.style = style;
+                  bgPaint.setColor(themeBg);
+                  labelPaint.setColor(themeFg);
+                  glyphPaint.setColor(themeFg);
+                  glyphPath.reset();
+                  if (svg != null && !svg.isEmpty()) {
+                      SvgPath.apply(glyphPath, svg, getWidth() == 0 ? 200 : getWidth(), getHeight() == 0 ? 200 : getHeight());
+                  }
+                  invalidate();
+              }
+
+              @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+                  super.onSizeChanged(w, h, ow, oh);
+                  if (svg != null && !svg.isEmpty()) {
+                      glyphPath.reset();
+                      SvgPath.apply(glyphPath, svg, w, h);
+                  }
+              }
+
+              @Override protected void onDraw(Canvas c) {
+                  super.onDraw(c);
+                  android.graphics.RectF r = new android.graphics.RectF(3, 3, getWidth()-3, getHeight()-3);
+                  android.graphics.RectF rr = new android.graphics.RectF();
+                  float rad = style == 0 ? 16 : 12;
+                  c.drawRoundRect(r, rad, rad, bgPaint);
+                  if (svg != null && !svg.isEmpty()) {
+                      c.drawPath(glyphPath, glyphPaint);
+                  } else if (label != null) {
+                      labelPaint.setTextSize(style == 0 ? getHeight() * 0.42f : getHeight() * 0.32f);
+                      Paint.FontMetrics fm = labelPaint.getFontMetrics();
+                      float cy = getHeight() / 2f - (fm.ascent + fm.descent) / 2f;
+                      c.drawText(label, getWidth() / 2f, cy, labelPaint);
+                  }
+              }
+          }
+          MOPS_EOF_F
+          cat > app/src/main/java/com/mops/gboardx/TypicalGboardService.java <<'MOPS_EOF_10'
+          package com.mops.gboardx;
+
+          import android.content.Context;
+          import android.graphics.Typeface;
+          import android.inputmethodservice.InputMethodService;
+          import android.os.Build;
+          import android.os.VibrationEffect;
+          import android.os.Vibrator;
+          import android.text.TextUtils;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.view.inputmethod.EditorInfo;
+          import android.view.inputmethod.InputConnection;
+          import android.widget.Button;
+          import android.widget.HorizontalScrollView;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+
+          import java.util.ArrayList;
+          import java.util.List;
+
+          public class TypicalGboardService extends InputMethodService {
+              private static final String[] EMOJIS = {
+                  "😀","😂","🤣","😊","😍","🥰","😎","🤔","😅","😭","😡","🤯",
+                  "👍","👎","👏","🙏","💪","🔥","💯","❤️","💔","🎉","✨","⭐",
+                  "🍕","🍔","🍟","🍺","☕","🌙","☀️","⚡","🎮","📱","💻","🎵"
+              };
+
+              private boolean shift = false, capsLock = false;
+              private boolean emojiMode = false, numberMode = false;
+              private boolean soundOn = true, vibroOn = true;
+              private int themeIdx = 1;
+
+              private LinearLayout root;
+              private LinearLayout suggestionsBar;
+              private LinearLayout keysContainer;
+              private InputConnection ic;
+              private Vibrator vib;
+
+              private List<LangStore.Lang> langs = new ArrayList<>();
+              private int langIdx = 0;
+
+              // Темы: [фон, клавиша, спец.клавиша, текст, акцент]
+              private static final int[][] THEMES = {
+                  { 0xFFE8EAED, 0xFFFFFFFF, 0xFFD8D8DE, 0xFF1A1A1A, 0xFF4285F4 }, // Light
+                  { 0xFF1B1E26, 0xFF2A2E38, 0xFF3A3F4B, 0xFFF2F4F8, 0xFF8AB4F8 }, // Dark
+                  { 0xFFF5EFE6, 0xFFFFFFFF, 0xFFEADDCB, 0xFF2B2B2B, 0xFFB68973 }, // Material You
+                  { 0xFF0D0B1F, 0xFF1C1638, 0xFF2A1F4F, 0xFFB8F2FF, 0xFFFF2EC4 }, // Neon
+                  { 0xFF0A0E0A, 0xFF0F1A0F, 0xFF1A2E1A, 0xFF4DFF88, 0xFF4DFF88 }  // Terminal
+              };
+
+              @Override public void onCreate() {
+                  super.onCreate();
+                  vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+              }
+
+              @Override public View onCreateInputView() {
+                  root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  reloadLangs();
+                  build();
+                  return root;
+              }
+
+              private void reloadLangs() {
+                  langs = LangStore.load(this);
+              }
+
+              private void build() {
+                  root.removeAllViews();
+                  int[] th = THEMES[themeIdx];
+                  root.setBackgroundColor(th[0]);
+
+                  buildSuggestionsBar(th);
+
+                  keysContainer = new LinearLayout(this);
+                  keysContainer.setOrientation(LinearLayout.VERTICAL);
+                  keysContainer.setPadding(dp(4), dp(2), dp(4), dp(6));
+
+                  if (emojiMode) buildEmoji(th);
+                  else if (numberMode) buildNumbers(th);
+                  else buildLetters(th);
+
+                  root.addView(keysContainer, new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+              }
+
+              private void buildSuggestionsBar(int[] th) {
+                  HorizontalScrollView hs = new HorizontalScrollView(this);
+                  hs.setHorizontalScrollBarEnabled(false);
+                  suggestionsBar = new LinearLayout(this);
+                  suggestionsBar.setOrientation(LinearLayout.HORIZONTAL);
+                  suggestionsBar.setBackgroundColor(th[2]);
+                  suggestionsBar.setPadding(dp(6), dp(3), dp(6), dp(3));
+                  hs.addView(suggestionsBar);
+                  root.addView(hs, new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+                  refreshSuggestions("");
+              }
+
+              private void refreshSuggestions(String w) {
+                  if (suggestionsBar == null) return;
+                  suggestionsBar.removeAllViews();
+                  List<String> s = predict(w);
+                  int[] th = THEMES[themeIdx];
+                  for (final String word : s) {
+                      TextView tv = new TextView(this);
+                      tv.setText(word);
+                      tv.setPadding(dp(14), dp(6), dp(14), dp(6));
+                      tv.setTextSize(15);
+                      tv.setTextColor(th[3]);
+                      tv.setOnClickListener(v -> {
+                          if (ic != null) { ic.commitText(word + " ", 1); feedback(); }
+                          refreshSuggestions("");
+                      });
+                      suggestionsBar.addView(tv);
+                  }
+              }
+
+              private List<String> predict(String w) {
+                  List<String> out = new ArrayList<>();
+                  if (TextUtils.isEmpty(w)) {
+                      out.add("Привет"); out.add("Как"); out.add("Что"); out.add("Это");
+                      return out;
+                  }
+                  String[] dict = {"привет","пока","спасибо","пожалуйста","как","что","это","я","ты","дом","работа","игра","телефон","язык","глиф","буква"};
+                  String lw = w.toLowerCase();
+                  for (String d : dict) {
+                      if (d.startsWith(lw) && !d.equals(lw)) { out.add(d); if (out.size() >= 5) break; }
+                  }
+                  if (out.isEmpty()) out.add(w);
+                  return out;
+              }
+
+              private void buildLetters(int[] th) {
+                  LangStore.Lang lang = currentLang();
+                  if (lang == null) { buildLegacy(th); return; }
+
+                  keysContainer.addView(buildRow(lang.row1(), th));
+
+                  LinearLayout r2 = buildRow(lang.row2(), th);
+                  r2.setPadding(dp(10), 0, dp(10), 0);
+                  keysContainer.addView(r2);
+
+                  LinearLayout r3 = new LinearLayout(this);
+                  r3.setOrientation(LinearLayout.HORIZONTAL);
+                  r3.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+
+                  GlyphKeyView shiftV = special("⇧", th, v -> {
+                      if (capsLock) { capsLock = false; shift = false; }
+                      else if (shift) capsLock = true;
+                      else shift = true;
+                      build();
+                  });
+                  r3.addView(shiftV, kp());
+
+                  for (String c : lang.row3()) r3.addView(charKey(c, lang, th), kp());
+
+                  GlyphKeyView del = special("⌫", th, v -> {
+                      if (ic != null) {
+                          CharSequence sel = ic.getSelectedText(0);
+                          if (sel != null && sel.length() > 0) ic.commitText("", 1);
+                          else ic.deleteSurroundingText(1, 0);
+                          refreshSuggestions(lastWord(ic.getTextBeforeCursor(30, 0)));
+                          feedback();
+                      }
+                  });
+                  r3.addView(del, kp());
+                  keysContainer.addView(r3);
+
+                  LinearLayout r4 = new LinearLayout(this);
+                  r4.setOrientation(LinearLayout.HORIZONTAL);
+                  r4.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+
+                  r4.addView(special("?123", th, v -> { numberMode = true; emojiMode = false; build(); }), kp());
+                  r4.addView(charKey(",", lang, th), kp());
+                  String langLabel = lang.emoji + " " + lang.name;
+                  r4.addView(special(langLabel, th, v -> cycleLang()), kp());
+
+                  GlyphKeyView space = special("Пробел", th, v -> {
+                      if (ic != null) { ic.commitText(" ", 1); refreshSuggestions(""); feedback(); }
+                  });
+                  LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 3);
+                  sp.setMargins(dp(2), dp(2), dp(2), dp(2));
+                  r4.addView(space, sp);
+
+                  r4.addView(charKey(".", lang, th), kp());
+                  r4.addView(special("⏎", th, v -> {
+                      if (ic != null) {
+                          EditorInfo ei = getCurrentInputEditorInfo();
+                          int a = ei != null ? ei.imeOptions & EditorInfo.IME_MASK_ACTION : EditorInfo.IME_ACTION_NONE;
+                          if (a != EditorInfo.IME_ACTION_NONE && a != EditorInfo.IME_ACTION_UNSPECIFIED) ic.performEditorAction(a);
+                          else ic.commitText("\n", 1);
+                          feedback();
+                      }
+                  }), kp());
+                  keysContainer.addView(r4);
+
+                  LinearLayout r5 = new LinearLayout(this);
+                  r5.setOrientation(LinearLayout.HORIZONTAL);
+                  r5.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+                  r5.addView(special("😀", th, v -> { emojiMode = true; numberMode = false; build(); }), kp());
+                  r5.addView(special("🎨", th, v -> {
+                      themeIdx = (themeIdx + 1) % THEMES.length;
+                      build();
+                  }), kp());
+                  r5.addView(special(soundOn ? "🔊" : "🔇", th, v -> { soundOn = !soundOn; build(); }), kp());
+                  r5.addView(special(vibroOn ? "📳" : "📴", th, v -> { vibroOn = !vibroOn; build(); }), kp());
+                  r5.addView(special("🌐", th, v -> { reloadLangs(); cycleLang(); }), kp());
+                  r5.addView(special("⬇️", th, v -> requestHideSelf(0)), kp());
+                  keysContainer.addView(r5);
+              }
+
+              private void buildLegacy(int[] th) {
+                  // fallback: базовый RU
+                  LangStore.Lang ru = new LangStore.Lang("ru", "Русский", "🇷🇺", "ru");
+                  langs.add(ru);
+                  buildLetters(th);
+              }
+
+              private LangStore.Lang currentLang() {
+                  if (langs.isEmpty()) return null;
+                  if (langIdx >= langs.size()) langIdx = 0;
+                  return langs.get(langIdx);
+              }
+
+              private void cycleLang() {
+                  if (langs.isEmpty()) return;
+                  langIdx = (langIdx + 1) % langs.size();
+                  build();
+              }
+
+              private LinearLayout buildRow(String[] chars, int[] th) {
+                  LinearLayout row = new LinearLayout(this);
+                  row.setOrientation(LinearLayout.HORIZONTAL);
+                  row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+                  for (String c : chars) row.addView(charKey(c, currentLang(), th), kp());
+                  return row;
+              }
+
+              private LinearLayout.LayoutParams kp() {
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+                  lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+                  return lp;
+              }
+
+              private GlyphKeyView charKey(final String c, LangStore.Lang lang, int[] th) {
+                  GlyphKeyView g = new GlyphKeyView(this);
+                  String label = (shift || capsLock) ? c.toUpperCase() : c;
+                  String svg = lang != null ? lang.glyphs.get(c) : null;
+                  g.setData(label, svg, 0, th[1], th[3]);
+                  g.setOnClickListener(v -> {
+                      if (ic == null) return;
+                      String txt = (shift || capsLock) ? c.toUpperCase() : c;
+                      ic.commitText(txt, 1);
+                      if (shift && !capsLock) shift = false;
+                      refreshSuggestions(lastWord(ic.getTextBeforeCursor(30, 0)));
+                      feedback();
+                  });
+                  return g;
+              }
+
+              private GlyphKeyView special(String label, int[] th, View.OnClickListener l) {
+                  GlyphKeyView g = new GlyphKeyView(this);
+                  g.setData(label, null, 1, th[2], th[3]);
+                  g.setOnClickListener(l);
+                  return g;
+              }
+
+              private void buildNumbers(int[] th) {
+                  String[][] rows = {
+                      {"1","2","3","4","5","6","7","8","9","0"},
+                      {"@","#","$","%","&","*","-","+","(",")"},
+                      {"\"","'",":",";","!","?","/","\\","=","<"}
+                  };
+                  for (String[] r : rows) keysContainer.addView(buildRow(r, th));
+
+                  LinearLayout r4 = new LinearLayout(this);
+                  r4.setOrientation(LinearLayout.HORIZONTAL);
+                  r4.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+                  r4.addView(special("ABC", th, v -> { numberMode = false; build(); }), kp());
+                  for (String c : new String[]{">",".",","}) r4.addView(charKey(c, currentLang(), th), kp());
+                  r4.addView(special("⌫", th, v -> { if (ic != null) ic.deleteSurroundingText(1, 0); feedback(); }), kp());
+                  keysContainer.addView(r4);
+
+                  LinearLayout r5 = new LinearLayout(this);
+                  r5.setOrientation(LinearLayout.HORIZONTAL);
+                  r5.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+                  r5.addView(special("😀", th, v -> { emojiMode = true; numberMode = false; build(); }), kp());
+                  GlyphKeyView space = special("Пробел", th, v -> { if (ic != null) ic.commitText(" ", 1); feedback(); });
+                  LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 3);
+                  sp.setMargins(dp(2), dp(2), dp(2), dp(2));
+                  r5.addView(space, sp);
+                  r5.addView(special("⏎", th, v -> { if (ic != null) ic.commitText("\n", 1); feedback(); }), kp());
+                  keysContainer.addView(r5);
+              }
+
+              private void buildEmoji(int[] th) {
+                  int i = 0;
+                  while (i < EMOJIS.length) {
+                      LinearLayout row = new LinearLayout(this);
+                      row.setOrientation(LinearLayout.HORIZONTAL);
+                      row.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+                      for (int j = 0; j < 8 && i < EMOJIS.length; j++, i++) {
+                          final String em = EMOJIS[i];
+                          GlyphKeyView g = new GlyphKeyView(this);
+                          g.setData(em, null, 0, th[1], th[3]);
+                          g.setOnClickListener(v -> { if (ic != null) { ic.commitText(em, 1); feedback(); } });
+                          row.addView(g, kp());
+                      }
+                      keysContainer.addView(row);
+                  }
+                  LinearLayout back = new LinearLayout(this);
+                  back.setOrientation(LinearLayout.HORIZONTAL);
+                  back.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+                  back.addView(special("ABC", th, v -> { emojiMode = false; build(); }), kp());
+                  back.addView(special("⌫", th, v -> { if (ic != null) ic.deleteSurroundingText(1, 0); feedback(); }), kp());
+                  back.addView(special("Пробел", th, v -> { if (ic != null) ic.commitText(" ", 1); feedback(); }), kp());
+                  back.addView(special("⏎", th, v -> { if (ic != null) ic.commitText("\n", 1); feedback(); }), kp());
+                  keysContainer.addView(back);
+              }
+
+              private void feedback() {
+                  if (vibroOn && vib != null) {
+                      if (Build.VERSION.SDK_INT >= 26) vib.vibrate(VibrationEffect.createOneShot(12, VibrationEffect.DEFAULT_AMPLITUDE));
+                      else vib.vibrate(12);
+                  }
+              }
+
+              private String lastWord(CharSequence s) {
+                  if (s == null) return "";
+                  String str = s.toString();
+                  int i = str.length() - 1;
+                  while (i >= 0 && !Character.isWhitespace(str.charAt(i))) i--;
+                  return str.substring(i + 1);
+              }
+
+              private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+              @Override public void onStartInput(EditorInfo a, boolean r) {
+                  super.onStartInput(a, r);
+                  ic = getCurrentInputConnection();
+                  shift = false; capsLock = false;
+                  if (a != null) {
+                      boolean num = (a.inputType & EditorInfo.TYPE_CLASS_NUMBER) == EditorInfo.TYPE_CLASS_NUMBER;
+                      numberMode = num; emojiMode = false;
+                  }
+                  reloadLangs();
+                  if (keysContainer != null) build();
+              }
+
+              @Override public void onStartInputView(EditorInfo info, boolean r) {
+                  super.onStartInputView(info, r);
+                  ic = getCurrentInputConnection();
+                  reloadLangs();
+                  build();
+              }
+
+              @Override public void onFinishInput() { super.onFinishInput(); ic = null; }
+          }
+          MOPS_EOF_10
+      - name: Build debug APK
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TypicalGboardX-apk
+          path: app/build/outputs/apk/debug/*.apk
